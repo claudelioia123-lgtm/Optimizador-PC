@@ -31,7 +31,7 @@ param(
     [switch]$RunAfterInstall,
 
     [Parameter()]
-    [string]$GitHubRepo = "TU_USUARIO/Optimizador-PC",
+    [string]$GitHubRepo = "claudelioia123-lgtm/Optimizador-PC",
 
     [Parameter()]
     [string]$ReleaseTag = "latest",
