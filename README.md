@@ -5,14 +5,14 @@
 ## ⚡ Instalación Rápida (Un Comando)
 
 ### Opción A: Desde GitHub Releases (Recomendado - Sin Python)
-```powershell
-# Copia y pega en PowerShell COMO ADMINISTRADOR:
+```powershell # Copia y pega en PowerShell COMO ADMINISTRADOR:
+
 irm https://raw.githubusercontent.com/claudelioia123-lgtm/Optimizador-PC/main/install.ps1 | iex
 ```
 
 ### Opción B: Versión Portable (Solo descargar y ejecutar)
-```powershell
-# Descarga el .exe directo del último release:
+```powershell # Descarga el .exe directo del último release:
+
 # https://github.com/claudelioia123-lgtm/Optimizador-PC/releases/latest
 ```
 
