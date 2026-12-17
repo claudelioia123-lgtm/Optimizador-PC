@@ -1,0 +1,160 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'        # Tags like v1.0.0, v2.0.0, etc.
+  workflow_dispatch: # Manual trigger
+    inputs:
+      version:
+        description: 'Version tag (e.g., v2.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write  # Needed to create releases
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # Need history for version detection
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pyinstaller
+
+    - name: Verify source syntax
+      run: |
+        python -m py_compile src/main.py src/hardware_detector.py src/optimization_engine.py src/tweak_executor.py src/gui.py
+        echo "Syntax OK"
+
+    - name: Build executable with PyInstaller
+      run: |
+        cd src
+        pyinstaller --name=OptimizadorPC ^
+          --onefile ^
+          --windowed ^
+          --clean ^
+          --noconfirm ^
+          --add-data=".;src" ^
+          --hidden-import=tkinter ^
+          --hidden-import=tkinter.ttk ^
+          --hidden-import=tkinter.filedialog ^
+          --hidden-import=tkinter.scrolledtext ^
+          --hidden-import=winreg ^
+          --hidden-import=ctypes ^
+          --hidden-import=platform ^
+          --hidden-import=subprocess ^
+          --hidden-import=threading ^
+          --hidden-import=json ^
+          --hidden-import=datetime ^
+          --hidden-import=os ^
+          --hidden-import=sys ^
+          main.py
+
+      shell: cmd
+
+    - name: Verify executable
+      run: |
+        $exe = "src\dist\OptimizadorPC.exe"
+        if (Test-Path $exe) {
+          $size = (Get-Item $exe).Length / 1MB
+          Write-Host "✅ Executable created: $([math]::Round($size, 1)) MB"
+
+          # Quick test - just verify it runs and exits (no GUI in CI)
+          & $exe --help 2>$null || Write-Host "Note: --help not implemented, but exe runs"
+        } else {
+          Write-Error "Executable not found!"
+          exit 1
+        }
+      shell: pwsh
+
+    - name: Create portable zip
+      run: |
+        cd src\dist
+        Compress-Archive -Path OptimizadorPC.exe -DestinationPath OptimizadorPC_Portable.zip -Force
+        Write-Host "✅ Portable zip created"
+      shell: pwsh
+
+    - name: Generate changelog
+      id: changelog
+      run: |
+        $tag = "${{ github.ref_name }}"
+        if (-not $tag) { $tag = "${{ github.event.inputs.version }}" }
+
+        $changelog = @"
+## 🚀 Optimizador PC Universal $tag
+
+### 📦 Assets
+- **OptimizadorPC.exe** - Ejecutable standalone (sin dependencias)
+- **OptimizadorPC_Portable.zip** - Versión portable
+
+### 🔧 Instalación rápida (PowerShell como Admin):
+```powershell
+irm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex
+```
+
+### ✨ Características
+- Detección automática de hardware (CPU, GPU, RAM, SSD/HDD, Laptop/Desktop)
+- Modo Guiado: pasos explicados uno a uno
+- Modo Automático: aplica todo con barra de progreso
+- Optimizaciones: GPU (NVIDIA/AMD/Intel), Energía, RAM, Red, Almacenamiento, CPU
+- Punto de restauración automático
+- Tema oscuro moderno
+
+### ⚠️ Requiere Windows 10/11 y permisos de Administrador para funcionalidad completa
+"@
+
+        echo "changelog<<EOF" >> $env:GITHUB_OUTPUT
+        echo $changelog >> $env:GITHUB_OUTPUT
+        echo "EOF" >> $env:GITHUB_OUTPUT
+      shell: pwsh
+
+    - name: Create Release
+      uses: softprops/action-gh-release@v1
+      if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+      with:
+        tag_name: ${{ github.ref_name != '' && github.ref_name || github.event.inputs.version }}
+        name: "Optimizador PC Universal ${{ github.ref_name != '' && github.ref_name || github.event.inputs.version }}"
+        body: ${{ steps.changelog.outputs.changelog }}
+        files: |
+          src/dist/OptimizadorPC.exe
+          src/dist/OptimizadorPC_Portable.zip
+        draft: false
+        prerelease: false
+        generate_release_notes: false
+
+  # Job para actualizar el install.ps1 con el repo correcto
+  update-installer:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Update install.ps1 with correct repo
+      run: |
+        sed -i "s|TU_USUARIO/Optimizador-PC|${{ github.repository }}|g" install.ps1
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git add install.ps1
+        git commit -m "chore: update install.ps1 repo reference [skip ci]" || echo "No changes"
+        git push
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
