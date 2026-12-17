@@ -1,0 +1,9 @@
+# Optimizador PC Universal - Requirements
+# No external dependencies required - uses only Python standard library
+# Python 3.8+ recommended
+
+# Optional: For enhanced hardware detection (install if needed)
+# pip install wmi psutil GPUtil
+
+# Optional: For GUI enhancements
+# pip install pillow  # For better image support
